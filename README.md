@@ -20,6 +20,9 @@ client
 | contract-service | 8081 | нет |
 | report-service | 8082 | нет |
 | postgres | 5432 | 5432 |
+| Elasticsearch | 9200 | 9200 |
+| Logstash | 5000 | 5044 |
+| Kibana | 5601 | 5601 |
 
 `docker-compose.override.yml` открывает только `contract-service` на 8081. Порт `report-service` наружу не пробрасывается. Compose подхватывает override сам. Запуск, при котором снаружи видны только шлюз и PostgreSQL:
 
@@ -45,6 +48,33 @@ docker compose -f docker-compose.yml up --build
 | `GET /api/health` | сам шлюз: статус шлюза и обоих сервисов. Если сервис недоступен — 503 и его имя |
 
 Swagger опубликован только у шлюза: http://localhost:8080/swagger-ui.html
+
+## ELK (логи в Kibana)
+
+Сервисы пишут JSON-логи в Logstash (`logback-spring.xml` + `LogstashTcpSocketAppender`), Logstash кладёт их в Elasticsearch, смотреть — в Kibana.
+
+```bash
+docker compose -f docker-compose.elk.yml up -d
+```
+
+Адреса:
+
+- Kibana: http://localhost:5601
+- Elasticsearch: http://localhost:9200
+- Logstash TCP: `localhost:5044` (внутри контейнера слушает 5000; снаружи 5044 из‑за AirPlay на macOS)
+
+После первых запросов к API в Kibana:
+
+1. **Management → Stack Management → Data Views → Create data view**
+2. Index pattern: `rvip-logs-*`
+3. Timestamp field: `@timestamp`
+4. **Discover** — фильтр, например `service: gateway` или `service: report-service`
+
+Остановить ELK:
+
+```bash
+docker compose -f docker-compose.elk.yml down
+```
 
 ## Запуск в Docker
 

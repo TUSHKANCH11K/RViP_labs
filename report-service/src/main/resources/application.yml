@@ -2,6 +2,11 @@ server:
   port: ${SERVER_PORT:8082}
   forward-headers-strategy: framework
 
+app:
+  logstash:
+    host: ${LOGSTASH_HOST:localhost}
+    port: ${LOGSTASH_PORT:5044}
+
 spring:
   application:
     name: report-service
