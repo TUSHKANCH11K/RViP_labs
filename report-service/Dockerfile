@@ -5,6 +5,7 @@ COPY gradlew settings.gradle build.gradle gradle.properties ./
 COPY common common
 COPY contract-service contract-service
 COPY report-service report-service
+COPY file-service file-service
 COPY gateway gateway
 USER root
 RUN chmod +x gradlew && ./gradlew :report-service:bootJar -x test --no-daemon

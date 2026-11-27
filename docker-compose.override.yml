@@ -1,6 +1,14 @@
 # Подключается автоматически к docker compose up и открывает сервисы для отладки.
-# Чтобы наружу был виден только шлюз, запускайте: docker compose -f docker-compose.yml up --build
+# Чтобы наружу был виден только шлюз и консоль MinIO, запускайте:
+# docker compose -f docker-compose.yml up --build
 services:
   contract-service:
     ports:
       - "8081:8081"
+  file-service:
+    ports:
+      - "8083:8083"
+  minio:
+    ports:
+      - "9000:9000"
+      - "9001:9001"

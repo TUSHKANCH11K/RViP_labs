@@ -10,21 +10,23 @@ class GatewayHealthFormatterTest {
 
     @Test
     void allUpHasNoMessage() {
-        GatewayHealthResponse response = GatewayHealthFormatter.response(true, true);
+        GatewayHealthResponse response = GatewayHealthFormatter.response(true, true, true);
 
         assertEquals("UP", response.status());
         assertEquals("UP", response.contractService().status());
         assertEquals("UP", response.reportService().status());
+        assertEquals("UP", response.fileService().status());
         assertNull(response.message());
     }
 
     @Test
     void namesUnavailableService() {
-        GatewayHealthResponse response = GatewayHealthFormatter.response(false, true);
+        GatewayHealthResponse response = GatewayHealthFormatter.response(false, true, false);
 
         assertEquals("DOWN", response.status());
         assertEquals("DOWN", response.contractService().status());
         assertEquals("UP", response.reportService().status());
-        assertEquals("Недоступен: contract-service", response.message());
+        assertEquals("DOWN", response.fileService().status());
+        assertEquals("Недоступен: contract-service, file-service", response.message());
     }
 }

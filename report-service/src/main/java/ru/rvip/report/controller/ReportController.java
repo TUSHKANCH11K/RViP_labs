@@ -7,16 +7,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.rvip.common.error.ErrorResponse;
+import ru.rvip.report.dto.ReportExportResponse;
 import ru.rvip.report.dto.ReportPageResponse;
 import ru.rvip.report.dto.ReportStatus;
 import ru.rvip.report.dto.ReportSummaryResponse;
@@ -53,11 +55,11 @@ public class ReportController {
             @Parameter(description = "Дата открытия до, включительно", example = "2026-12-31")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate openedTo,
             @Parameter(description = "Номер страницы, с нуля", example = "0")
-            @RequestParam(defaultValue = "0") @Min(value = 0, message = "page не может быть отрицательным") int page,
+            @RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(value = 0, message = "page не может быть отрицательным") int page,
             @Parameter(description = "Размер страницы", example = "20")
             @RequestParam(defaultValue = "20")
-            @Min(value = 1, message = "limit должен быть не меньше 1")
-            @Max(value = 100, message = "limit не больше 100") int limit) {
+            @jakarta.validation.constraints.Min(value = 1, message = "limit должен быть не меньше 1")
+            @jakarta.validation.constraints.Max(value = 100, message = "limit не больше 100") int limit) {
         return reportService.findContracts(status, managerName, openedFrom, openedTo, page, limit);
     }
 
@@ -70,5 +72,28 @@ public class ReportController {
     })
     public ReportSummaryResponse summary() {
         return reportService.summary();
+    }
+
+    @PostMapping("/contracts/export")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Экспорт отчета в CSV и сохранение в файловое хранилище",
+            description = "Те же фильтры, что у списка, без пагинации. CSV уходит в file-service через RestTemplate.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Файл сохранен"),
+            @ApiResponse(responseCode = "400", description = "Некорректные параметры",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "503", description = "Сервис договоров или файлов недоступен",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ReportExportResponse export(
+            @Parameter(description = "Статус договора", example = "ACTIVE")
+            @RequestParam(required = false) ReportStatus status,
+            @Parameter(description = "Ответственный менеджер", example = "Иванова Анна")
+            @RequestParam(required = false) String managerName,
+            @Parameter(description = "Дата открытия от", example = "2024-01-01")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate openedFrom,
+            @Parameter(description = "Дата открытия до", example = "2026-12-31")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate openedTo) {
+        return reportService.exportContracts(status, managerName, openedFrom, openedTo);
     }
 }

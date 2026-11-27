@@ -26,30 +26,33 @@ public class GatewayHealthController {
     private final WebClient webClient;
     private final String contractServiceUrl;
     private final String reportServiceUrl;
+    private final String fileServiceUrl;
 
     public GatewayHealthController(WebClient.Builder webClientBuilder,
                                    @Value("${app.contract-service-url}") String contractServiceUrl,
-                                   @Value("${app.report-service-url}") String reportServiceUrl) {
+                                   @Value("${app.report-service-url}") String reportServiceUrl,
+                                   @Value("${app.file-service-url}") String fileServiceUrl) {
         this.webClient = webClientBuilder.build();
         this.contractServiceUrl = trimSlash(contractServiceUrl);
         this.reportServiceUrl = trimSlash(reportServiceUrl);
+        this.fileServiceUrl = trimSlash(fileServiceUrl);
     }
 
     @GetMapping("/api/health")
-    @Operation(summary = "Статус шлюза и обоих сервисов")
+    @Operation(summary = "Статус шлюза и прикладных сервисов")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Все сервисы доступны"),
-            @ApiResponse(responseCode = "503", description = "Один или оба сервиса недоступны",
+            @ApiResponse(responseCode = "503", description = "Один или несколько сервисов недоступны",
                     content = @Content(schema = @Schema(implementation = GatewayHealthResponse.class)))
     })
     public Mono<ResponseEntity<GatewayHealthResponse>> health() {
-        Mono<Boolean> contract = probe(contractServiceUrl);
-        Mono<Boolean> report = probe(reportServiceUrl);
-        return Mono.zip(contract, report).map(tuple -> {
-            GatewayHealthResponse body = GatewayHealthFormatter.response(tuple.getT1(), tuple.getT2());
-            HttpStatus status = "UP".equals(body.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
-            return ResponseEntity.status(status).body(body);
-        });
+        return Mono.zip(probe(contractServiceUrl), probe(reportServiceUrl), probe(fileServiceUrl))
+                .map(tuple -> {
+                    GatewayHealthResponse body = GatewayHealthFormatter.response(
+                            tuple.getT1(), tuple.getT2(), tuple.getT3());
+                    HttpStatus status = "UP".equals(body.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
+                    return ResponseEntity.status(status).body(body);
+                });
     }
 
     private Mono<Boolean> probe(String baseUrl) {

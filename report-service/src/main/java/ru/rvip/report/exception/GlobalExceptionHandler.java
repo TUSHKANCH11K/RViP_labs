@@ -30,6 +30,13 @@ public class GlobalExceptionHandler {
         this.objectMapper = objectMapper;
     }
 
+    @ExceptionHandler(FileServiceUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleFileUnavailable(FileServiceUnavailableException exception,
+                                                                HttpServletRequest request) {
+        log.warn("Сервис файлов недоступен: {}", exception.getMessage());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "Сервис файлов недоступен", request, null);
+    }
+
     @ExceptionHandler(ResourceAccessException.class)
     public ResponseEntity<ErrorResponse> handleUnavailable(ResourceAccessException exception, HttpServletRequest request) {
         log.warn("Сервис договоров недоступен: {}", exception.getMessage());
@@ -40,7 +47,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleDownstream(HttpStatusCodeException exception, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
         String message = downstreamMessage(exception);
-        log.warn("Сервис договоров ответил {}: {}", status.value(), message);
+        log.warn("Downstream сервис ответил {}: {}", status.value(), message);
         return response(status, message, request, null);
     }
 

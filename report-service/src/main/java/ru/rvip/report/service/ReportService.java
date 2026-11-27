@@ -3,8 +3,13 @@ package ru.rvip.report.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import ru.rvip.report.client.ContractItem;
 import ru.rvip.report.client.ContractPage;
 import ru.rvip.report.client.ContractsClient;
+import ru.rvip.report.client.FileServiceClient;
+import ru.rvip.report.client.FileUploadResult;
+import ru.rvip.report.csv.CsvReportBuilder;
+import ru.rvip.report.dto.ReportExportResponse;
 import ru.rvip.report.dto.ReportItem;
 import ru.rvip.report.dto.ReportPageResponse;
 import ru.rvip.report.dto.ReportStatus;
@@ -12,6 +17,9 @@ import ru.rvip.report.dto.ReportSummaryResponse;
 import ru.rvip.report.mapper.ReportMapper;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -19,8 +27,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReportService {
 
+    private static final int EXPORT_PAGE_SIZE = 100;
+    private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
     private final ContractsClient contractsClient;
+    private final FileServiceClient fileServiceClient;
     private final ReportMapper reportMapper;
+    private final CsvReportBuilder csvReportBuilder;
 
     public ReportPageResponse findContracts(ReportStatus status,
                                              String managerName,
@@ -41,5 +54,43 @@ public class ReportService {
         ReportSummaryResponse summary = contractsClient.fetchSummary();
         log.info("Сводка получена: active={}, closed={}, total={}", summary.active(), summary.closed(), summary.total());
         return summary;
+    }
+
+    public ReportExportResponse exportContracts(ReportStatus status,
+                                                 String managerName,
+                                                 LocalDate openedFrom,
+                                                 LocalDate openedTo) {
+        List<ReportItem> items = loadAll(status, managerName, openedFrom, openedTo);
+        byte[] csv = csvReportBuilder.build(items);
+        String fileName = "report-contracts-" + FILE_TS.format(LocalDateTime.now()) + ".csv";
+        FileUploadResult uploaded = fileServiceClient.upload(fileName, csv);
+        String storedName = uploaded == null || uploaded.fileName() == null ? fileName : uploaded.fileName();
+        long size = uploaded == null ? csv.length : uploaded.size();
+        log.info("Отчет экспортирован: file={}, rows={}, size={}", storedName, items.size(), size);
+        return new ReportExportResponse(storedName, size, items.size(), "/api/files/" + storedName);
+    }
+
+    private List<ReportItem> loadAll(ReportStatus status,
+                                     String managerName,
+                                     LocalDate openedFrom,
+                                     LocalDate openedTo) {
+        LocalDate today = LocalDate.now();
+        List<ReportItem> items = new ArrayList<>();
+        int page = 0;
+        long total = Long.MAX_VALUE;
+        while ((long) page * EXPORT_PAGE_SIZE < total) {
+            ContractPage source = contractsClient.fetchContracts(
+                    status, managerName, openedFrom, openedTo, page, EXPORT_PAGE_SIZE);
+            total = source.total();
+            List<ContractItem> pageItems = source.items() == null ? List.of() : source.items();
+            if (pageItems.isEmpty()) {
+                break;
+            }
+            for (ContractItem item : pageItems) {
+                items.add(reportMapper.toItem(item, today));
+            }
+            page++;
+        }
+        return items;
     }
 }

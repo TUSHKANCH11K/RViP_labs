@@ -12,6 +12,7 @@ public record GatewayHealthResponse(
         String gateway,
         ServiceHealth contractService,
         ServiceHealth reportService,
+        ServiceHealth fileService,
         @Schema(description = "Какие сервисы недоступны", example = "Недоступен: contract-service")
         String message
 ) {

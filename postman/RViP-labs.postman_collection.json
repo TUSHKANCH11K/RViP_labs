@@ -20,6 +20,22 @@
     {
       "key": "openedAt",
       "value": "2026-10-10"
+    },
+    {
+      "key": "exportedFileName",
+      "value": ""
+    },
+    {
+      "key": "lab4Number",
+      "value": ""
+    },
+    {
+      "key": "lab4Id",
+      "value": ""
+    },
+    {
+      "key": "exportedClosedFileName",
+      "value": ""
     }
   ],
   "item": [
@@ -736,6 +752,242 @@
             "method": "DELETE",
             "header": [],
             "url": "{{baseUrl}}/api/contracts/{{lab3Id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab 4",
+      "item": [
+        {
+          "name": "POST /api/contracts",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stamp = Date.now().toString();",
+                  "pm.collectionVariables.set('lab4Number', 'DG-L4-' + stamp.slice(-10));",
+                  "pm.collectionVariables.set('lab4OpenedAt', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('договор для экспорта создан', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('lab4Id', String(body.id));",
+                  "    pm.expect(body.contractNumber).to.eql(pm.collectionVariables.get('lab4Number'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/contracts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractNumber\": \"{{lab4Number}}\",\n  \"counterpartyName\": \"ООО Файлы\",\n  \"counterpartyInn\": \"7701234567\",\n  \"counterpartyContact\": \"+7-495-400-00-04\",\n  \"managerName\": \"Орлов Игорь\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/reports/contracts/export",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('export создал файл', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.fileName).to.be.a('string');",
+                  "    pm.expect(body.rowsCount).to.be.at.least(1);",
+                  "    pm.expect(body.downloadUrl).to.include('/api/files/');",
+                  "    pm.collectionVariables.set('exportedFileName', body.fileName);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/contracts/export"
+          }
+        },
+        {
+          "name": "GET /api/files",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('экспортированный файл есть в списке', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    const name = pm.collectionVariables.get('exportedFileName');",
+                  "    pm.expect(body.some(f => f.fileName === name)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files"
+          }
+        },
+        {
+          "name": "GET /api/files/{{exportedFileName}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('csv скачан', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ct = pm.response.headers.get('Content-Type') || '';",
+                  "    pm.expect(ct).to.include('text/csv');",
+                  "    const text = pm.response.text();",
+                  "    pm.expect(text).to.include('Номер договора');",
+                  "    pm.expect(text).to.include(pm.collectionVariables.get('lab4Number'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
+          }
+        },
+        {
+          "name": "POST /api/reports/contracts/export?status=CLOSED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('export CLOSED создан', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.fileName).to.be.a('string');",
+                  "    pm.collectionVariables.set('exportedClosedFileName', body.fileName);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/contracts/export?status=CLOSED"
+          }
+        },
+        {
+          "name": "GET missing file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('нет файла → 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/%D0%BD%D0%B5%D1%81%D1%83%D1%89%D0%B5%D1%81%D1%82%D0%B2%D1%83%D1%8E%D1%89%D0%B8%D0%B9.csv"
+          }
+        },
+        {
+          "name": "POST /api/files blocked",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('прямая загрузка через шлюз закрыта', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/files",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "text",
+                  "src": [],
+                  "value": "a;b\n1;2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/files/{{exportedFileName}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('файл удален', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
+          }
+        },
+        {
+          "name": "GET deleted file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('удаленный файл → 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
           }
         }
       ]

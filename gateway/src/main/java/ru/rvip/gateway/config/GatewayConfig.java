@@ -18,7 +18,9 @@ public class GatewayConfig {
     public OpenAPI gatewayOpenApi() {
         return new OpenAPI().info(new Info()
                 .title("Шлюз учета договоров")
-                .description("Лабораторная работа №2. Единая точка входа к contract-service и report-service.")
+                .description("Единая точка входа: /api/contracts/**, /api/reports/**, /api/files/** (GET/DELETE). "
+                        + "POST /api/files через шлюз закрыт — загрузка только из report-service. "
+                        + "GET /api/contracts/search через шлюз закрыт.")
                 .version("0.1.0"));
     }
 

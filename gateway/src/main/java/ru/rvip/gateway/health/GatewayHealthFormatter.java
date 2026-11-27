@@ -2,29 +2,40 @@ package ru.rvip.gateway.health;
 
 import ru.rvip.gateway.dto.GatewayHealthResponse;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class GatewayHealthFormatter {
 
     private GatewayHealthFormatter() {
     }
 
-    public static String downMessage(boolean contractUp, boolean reportUp) {
-        if (contractUp && reportUp) {
+    public static String downMessage(boolean contractUp, boolean reportUp, boolean fileUp) {
+        List<String> down = new ArrayList<>();
+        if (!contractUp) {
+            down.add("contract-service");
+        }
+        if (!reportUp) {
+            down.add("report-service");
+        }
+        if (!fileUp) {
+            down.add("file-service");
+        }
+        if (down.isEmpty()) {
             return null;
         }
-        if (!contractUp && !reportUp) {
-            return "Недоступен: contract-service, report-service";
-        }
-        return contractUp ? "Недоступен: report-service" : "Недоступен: contract-service";
+        return "Недоступен: " + String.join(", ", down);
     }
 
-    public static GatewayHealthResponse response(boolean contractUp, boolean reportUp) {
-        boolean allUp = contractUp && reportUp;
+    public static GatewayHealthResponse response(boolean contractUp, boolean reportUp, boolean fileUp) {
+        boolean allUp = contractUp && reportUp && fileUp;
         return new GatewayHealthResponse(
                 allUp ? "UP" : "DOWN",
                 "UP",
                 new GatewayHealthResponse.ServiceHealth(contractUp ? "UP" : "DOWN"),
                 new GatewayHealthResponse.ServiceHealth(reportUp ? "UP" : "DOWN"),
-                downMessage(contractUp, reportUp)
+                new GatewayHealthResponse.ServiceHealth(fileUp ? "UP" : "DOWN"),
+                downMessage(contractUp, reportUp, fileUp)
         );
     }
 }

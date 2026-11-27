@@ -1,2 +1,5 @@
 contract-service:
   url: ${CONTRACT_SERVICE_URL:http://contract-service:8081}
+
+file-service:
+  url: ${FILE_SERVICE_URL:http://file-service:8083}

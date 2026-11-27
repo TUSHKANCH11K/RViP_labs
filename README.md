@@ -1,15 +1,15 @@
-# Лабораторные работы №1–3. Учет договоров
+# Лабораторные работы №1–4. Учет договоров
 
-Клиент ходит только в шлюз. Сервис отчетов не открыт наружу и к базе не подключается: список и сводку он запрашивает у сервиса договоров через RestTemplate. База есть только у `contract-service`.
+Клиент ходит только в шлюз. `report-service` к базе не подключается: список и сводку запрашивает у `contract-service` через RestTemplate. Экспорт CSV уходит в `file-service`, который кладёт файлы в MinIO. База есть только у `contract-service`.
 
 ```
 client
   → gateway:8080
       → report-service:8082
-          → contract-service:8081
-              → postgres
-      → contract-service:8081
-          → postgres
+          → contract-service:8081 → postgres
+          → file-service:8083 → MinIO
+      → contract-service:8081 → postgres
+      → file-service:8083 → MinIO   # GET/DELETE; POST /api/files через шлюз закрыт
 ```
 
 ## Порты
@@ -19,12 +19,15 @@ client
 | gateway | 8080 | 8080 |
 | contract-service | 8081 | нет |
 | report-service | 8082 | нет |
-| postgres | 5432 | 5432 |
+| file-service | 8083 | нет |
+| postgres | 5432 | 5432 (часто `DB_PORT=5433`) |
+| MinIO S3 API | 9000 | нет (в override — для отладки) |
+| MinIO Console | 9001 | 9001 (dev) |
 | Elasticsearch | 9200 | 9200 |
 | Logstash | 5000 | 5044 |
 | Kibana | 5601 | 5601 |
 
-`docker-compose.override.yml` открывает только `contract-service` на 8081. Порт `report-service` наружу не пробрасывается. Compose подхватывает override сам. Запуск, при котором снаружи видны только шлюз и PostgreSQL:
+`docker-compose.override.yml` открывает `contract-service:8081`, `file-service:8083`, MinIO `9000/9001` для отладки. Запуск, при котором снаружи видны шлюз, PostgreSQL и консоль MinIO:
 
 ```bash
 docker compose -f docker-compose.yml up --build
@@ -34,9 +37,11 @@ docker compose -f docker-compose.yml up --build
 
 | Сервис | Роль |
 | --- | --- |
-| contract-service | Единственный доступ к PostgreSQL. CRUD договоров и внутренний поиск для отчета |
-| report-service | Собирает отчет: запрашивает договоры и считает `durationDays`. Снаружи недоступен |
-| gateway | Публичный вход. Закрывает внутренний путь `/api/contracts/search` |
+| contract-service | Единственный доступ к PostgreSQL. CRUD и внутренний поиск для отчета |
+| report-service | Отчет и экспорт CSV. Ходит в contract-service и file-service через RestTemplate. Снаружи недоступен |
+| file-service | Хранение CSV в MinIO. Снаружи недоступен |
+| gateway | Публичный вход. Закрывает `/api/contracts/search` и `POST /api/files` |
+| MinIO | Готовое S3-хранилище отчетов (бакет `reports`) |
 
 ## Маршруты шлюза
 
@@ -45,36 +50,45 @@ docker compose -f docker-compose.yml up --build
 | `/api/contracts/**` | contract-service |
 | `GET /api/contracts/search` | 404, путь внутренний |
 | `/api/reports/**` | report-service |
-| `GET /api/health` | сам шлюз: статус шлюза и обоих сервисов. Если сервис недоступен — 503 и его имя |
+| `GET/DELETE /api/files/**` | file-service |
+| `POST /api/files` | 404, загрузка только из report-service |
+| `GET /api/health` | статус шлюза, contract/report/file |
 
-Swagger опубликован только у шлюза: http://localhost:8080/swagger-ui.html
+Swagger: http://localhost:8080/swagger-ui.html
+
+## CSV-экспорт
+
+`POST /api/reports/contracts/export` — те же фильтры, что у списка (`status`, `managerName`, `openedFrom`, `openedTo`), без пагинации.
+
+Формат файла:
+
+- UTF-8 с BOM
+- разделитель `;`
+- заголовок: `Номер договора;Контрагент;Менеджер;Статус;Дата открытия;Дата закрытия;Срок (дней)`
+- имя: `report-contracts-yyyyMMdd-HHmmss.csv`
+
+Ответ `201`: `{ fileName, size, rowsCount, downloadUrl }`. Скачивание: `GET /api/files/{fileName}`.
+
+## MinIO Console
+
+http://localhost:9001 — логин/пароль из `.env.example` (`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, по умолчанию `minioadmin` / `minioadmin`). Бакет `reports`.
+
+Если `docker pull minio/minio` недоступен (Docker Hub denied), можно подставить совместимый образ:
+
+```bash
+docker pull elestio/minio:latest
+docker tag elestio/minio:latest minio/minio:latest
+```
+
+или `MINIO_IMAGE=elestio/minio:latest docker compose ...`.
 
 ## ELK (логи в Kibana)
-
-Сервисы пишут JSON-логи в Logstash (`logback-spring.xml` + `LogstashTcpSocketAppender`), Logstash кладёт их в Elasticsearch, смотреть — в Kibana.
 
 ```bash
 docker compose -f docker-compose.elk.yml up -d
 ```
 
-Адреса:
-
-- Kibana: http://localhost:5601
-- Elasticsearch: http://localhost:9200
-- Logstash TCP: `localhost:5044` (внутри контейнера слушает 5000; снаружи 5044 из‑за AirPlay на macOS)
-
-После первых запросов к API в Kibana:
-
-1. **Management → Stack Management → Data Views → Create data view**
-2. Index pattern: `rvip-logs-*`
-3. Timestamp field: `@timestamp`
-4. **Discover** — фильтр, например `service: gateway` или `service: report-service`
-
-Остановить ELK:
-
-```bash
-docker compose -f docker-compose.elk.yml down
-```
+Kibana: http://localhost:5601 · data view `rvip-logs-*` · Discover.
 
 ## Запуск в Docker
 
@@ -88,16 +102,10 @@ docker compose -f docker-compose.yml up --build
 docker compose -f docker-compose.yml down
 ```
 
-Отладка с прямым доступом к сервису договоров:
+Отладка с прямым доступом к сервисам:
 
 ```bash
 docker compose up --build
-```
-
-`report-service` с хоста по-прежнему недоступен. Чтобы запустить его локально рядом с сервисом договоров:
-
-```bash
-CONTRACT_SERVICE_URL=http://localhost:8081 ./gradlew :report-service:bootRun --args='--spring.profiles.active=local'
 ```
 
 ## Локальный запуск
@@ -106,20 +114,15 @@ CONTRACT_SERVICE_URL=http://localhost:8081 ./gradlew :report-service:bootRun --a
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-docker compose -f docker-compose.yml up -d db
+DB_PORT=5433 docker compose -f docker-compose.yml up -d db minio
 ```
 
-Если `localhost:5432` уже занят другим PostgreSQL:
+Дальше в четырёх терминалах:
 
 ```bash
-DB_PORT=5433 docker compose -f docker-compose.yml up -d db
-```
-
-Дальше в трех терминалах. Для занятого порта добавьте `DB_PORT=5433` к команде `contract-service`.
-
-```bash
-./gradlew :contract-service:bootRun --args='--spring.profiles.active=local'
-CONTRACT_SERVICE_URL=http://localhost:8081 ./gradlew :report-service:bootRun --args='--spring.profiles.active=local'
+DB_PORT=5433 ./gradlew :contract-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :file-service:bootRun --args='--spring.profiles.active=local'
+CONTRACT_SERVICE_URL=http://localhost:8081 FILE_SERVICE_URL=http://localhost:8083 ./gradlew :report-service:bootRun --args='--spring.profiles.active=local'
 ./gradlew :gateway:bootRun --args='--spring.profiles.active=local'
 ```
 
@@ -131,20 +134,16 @@ CONTRACT_SERVICE_URL=http://localhost:8081 ./gradlew :report-service:bootRun --a
 
 ## API
 
-Договоры, префикс `/api/contracts`: создать, список, договор по id, обновить, удалить, сменить менеджера, закрыть, отчет `{active, closed, total}`.
+Договоры `/api/contracts`, отчеты `/api/reports` — как в лабах 1–3, плюс:
 
-Внутренний `GET /api/contracts/search` есть только у `contract-service`. Через шлюз он отвечает 404. Параметры: `status`, `managerName`, `openedFrom`, `openedTo`, `page`, `limit`. Ответ `{items, total, page, limit}`, сортировка по дате открытия по убыванию.
-
-Отчеты, префикс `/api/reports`:
-
-- `GET /api/reports/contracts` — список. Параметры `status`, `managerName`, `openedFrom`, `openedTo`, `page` (0), `limit` (20). Ответ `{items, total, page, limit}`. В каждой строке есть `durationDays`: число дней от открытия до закрытия, для действующего договора — до сегодня.
-- `GET /api/reports/contracts/summary` — `{active, closed, total}`.
+- `POST /api/reports/contracts/export` — CSV в MinIO
+- `GET /api/files`, `GET /api/files/{fileName}`, `DELETE /api/files/{fileName}`
 
 Ошибки: `timestamp`, `status`, `error`, `message`, `path`. У валидации есть `fields`.
 
 ## Проверка отказоустойчивости
 
-Остановите сервис договоров и запросите отчет через шлюз. Ответ — 503 в том же формате ошибки:
+Сервис договоров:
 
 ```bash
 docker stop rvip-contract-service
@@ -152,17 +151,20 @@ curl -s -D - http://localhost:8080/api/reports/contracts
 docker start rvip-contract-service
 ```
 
-В теле будут `status` 503 и `message` «Сервис договоров недоступен».
+Сервис файлов (остальные API отчетов работают, export — 503):
+
+```bash
+docker stop rvip-file-service
+curl -s -D - -X POST http://localhost:8080/api/reports/contracts/export
+curl -s http://localhost:8080/api/reports/contracts/summary
+docker start rvip-file-service
+```
 
 ## Postman
 
-Импортируйте `postman/RViP-labs.postman_collection.json` и `postman/RViP-labs.postman_environment.json`. Выберите окружение `RViP labs` (`baseUrl` = http://localhost:8080).
+Импортируйте `postman/RViP-labs.postman_collection.json` и `postman/RViP-labs.postman_environment.json`. Окружение `RViP labs` (`baseUrl` = http://localhost:8080).
 
-Collection Runner запускает папки сверху вниз: проверка шлюза, создание и изменение договора, отчеты, ошибки 400/404/409, удаление, затем папка «Lab 3». Номер договора и `contractId` коллекция проставляет сама.
-
-Папка «Lab 3» идет через шлюз: создает договор и видит его в отчете с `durationDays`, закрывает и находит фильтром `status=CLOSED`, сверяет сводку с `/api/contracts/report`, проверяет 404 на `/api/contracts/search`.
-
-Из командной строки:
+Collection Runner: папки 01–07, Lab 3, Lab 4. Lab 4: создать договор → export → список/скачивание CSV → export CLOSED → негативы 404 и блок POST `/api/files` → DELETE.
 
 ```bash
 npx newman run postman/RViP-labs.postman_collection.json -e postman/RViP-labs.postman_environment.json
