@@ -3,3 +3,6 @@ spring:
     url: jdbc:postgresql://${DB_HOST:db}:${DB_PORT:5432}/${DB_NAME:contracts}
     username: ${DB_USER:contracts}
     password: ${DB_PASSWORD:contracts}
+
+file-service:
+  url: ${FILE_SERVICE_URL:http://file-service:8083}

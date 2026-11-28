@@ -66,6 +66,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      file-service:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       DB_HOST: db
@@ -73,6 +75,7 @@ services:
       DB_NAME: ${DB_NAME:-contracts}
       DB_USER: ${DB_USER:-contracts}
       DB_PASSWORD: ${DB_PASSWORD:-contracts}
+      FILE_SERVICE_URL: http://file-service:8083
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:

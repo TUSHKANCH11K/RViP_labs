@@ -44,6 +44,22 @@
     {
       "key": "lab5Id",
       "value": ""
+    },
+    {
+      "key": "lab6Number",
+      "value": ""
+    },
+    {
+      "key": "lab6Id",
+      "value": ""
+    },
+    {
+      "key": "lab6FileName",
+      "value": ""
+    },
+    {
+      "key": "fileWaitAttempt",
+      "value": ""
     }
   ],
   "item": [
@@ -1187,6 +1203,259 @@
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/files"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab 6",
+      "item": [
+        {
+          "name": "POST /api/contracts",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('lab6Number', 'DG-L6-' + Date.now().toString().slice(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('lab6Id', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/contracts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractNumber\": \"{{lab6Number}}\",\n  \"counterpartyName\": \"ООО Future\",\n  \"counterpartyInn\": \"7701234567\",\n  \"counterpartyContact\": \"f@example.com\",\n  \"managerName\": \"Козлова Анна\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/reports/contracts/export",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('queued', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('QUEUED');",
+                  "  pm.collectionVariables.set('lab6FileName', body.fileName);",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/contracts/export"
+          }
+        },
+        {
+          "name": "GET /api/files/{{lab6FileName}} (wait)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0');",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0') + 1;",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('csv ready', function () { pm.expect(pm.response.headers.get('Content-Type')||'').to.include('text/csv'); });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "} else if (attempt < 10) {",
+                  "  setTimeout(function(){}, 1000);",
+                  "  postman.setNextRequest('GET /api/files/{{lab6FileName}} (wait)');",
+                  "} else {",
+                  "  pm.test('timeout', function () { pm.expect.fail('file not ready'); });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/{{lab6FileName}}"
+          }
+        },
+        {
+          "name": "GET /api/stored-reports",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('listed', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const name = pm.collectionVariables.get('lab6FileName');",
+                  "  pm.expect(pm.response.json().some(f => f.fileName === name)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports"
+          }
+        },
+        {
+          "name": "GET /api/stored-reports/{{lab6FileName}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('parsed', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.rowsCount).to.be.at.least(1);",
+                  "  pm.expect(body.header.length).to.be.above(0);",
+                  "  const flat = JSON.stringify(body.rows);",
+                  "  pm.expect(flat).to.include(pm.collectionVariables.get('lab6Number'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports/{{lab6FileName}}"
+          }
+        },
+        {
+          "name": "GET /api/stored-reports/latest",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const latest = pm.response.json();",
+                  "pm.test('latest shape', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(latest).to.have.property('report');",
+                  "  pm.expect(latest).to.have.property('currentSummary');",
+                  "});",
+                  "pm.sendRequest(pm.environment.get('baseUrl') + '/api/contracts/report', function (err, res) {",
+                  "  pm.test('summary matches report', function () {",
+                  "    pm.expect(err).to.eql(null);",
+                  "    pm.expect(latest.currentSummary.total).to.eql(res.json().total);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports/latest"
+          }
+        },
+        {
+          "name": "GET /api/stored-reports/batch parallel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('batch mixed', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.mode).to.eql('parallel');",
+                  "  pm.expect(body.totalDurationMs).to.be.a('number');",
+                  "  pm.expect(body.items[0].status).to.eql('OK');",
+                  "  pm.expect(body.items[1].status).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports/batch?names={{lab6FileName}},net-takogo.csv&parallel=true"
+          }
+        },
+        {
+          "name": "GET missing stored report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports/net-takogo.csv"
+          }
+        },
+        {
+          "name": "GET batch without names",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stored-reports/batch"
           }
         }
       ]

@@ -25,6 +25,10 @@ spring:
           uri: ${app.contract-service-url}
           predicates:
             - Path=/api/contracts/**
+        - id: stored-reports
+          uri: ${app.contract-service-url}
+          predicates:
+            - Path=/api/stored-reports/**
         - id: report-service
           uri: ${app.report-service-url}
           predicates:

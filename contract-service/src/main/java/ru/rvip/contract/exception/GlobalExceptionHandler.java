@@ -14,10 +14,12 @@ import ru.rvip.common.entity.ContractStatus;
 import ru.rvip.common.error.ErrorResponse;
 
 import java.time.LocalDate;
-
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 @Slf4j
 @RestControllerAdvice
@@ -27,6 +29,56 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException exception, HttpServletRequest request) {
         log.warn("Ресурс не найден: {}", exception.getMessage());
         return response(HttpStatus.NOT_FOUND, exception.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(StoredReportNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleStoredReportNotFound(StoredReportNotFoundException exception,
+                                                                     HttpServletRequest request) {
+        log.warn("Сохранённый отчет не найден: {}", exception.getMessage());
+        return response(HttpStatus.NOT_FOUND, exception.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(StorageUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleStorageUnavailable(StorageUnavailableException exception,
+                                                                   HttpServletRequest request) {
+        log.warn("Файловое хранилище недоступно: {}", exception.getMessage());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "Файловое хранилище недоступно", request, null);
+    }
+
+    @ExceptionHandler(AsyncTimeoutException.class)
+    public ResponseEntity<ErrorResponse> handleAsyncTimeout(AsyncTimeoutException exception,
+                                                             HttpServletRequest request) {
+        log.warn("Таймаут асинхронной операции: {}", exception.getMessage());
+        return response(HttpStatus.GATEWAY_TIMEOUT, exception.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(InvalidBatchRequestException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidBatch(InvalidBatchRequestException exception,
+                                                             HttpServletRequest request) {
+        log.warn("Некорректный batch-запрос: {}", exception.getMessage());
+        return response(HttpStatus.BAD_REQUEST, exception.getMessage(), request, null);
+    }
+
+    @ExceptionHandler({CompletionException.class, ExecutionException.class})
+    public ResponseEntity<ErrorResponse> handleCompletion(Exception exception, HttpServletRequest request) {
+        Throwable cause = unwrap(exception);
+        if (cause instanceof StoredReportNotFoundException notFound) {
+            return handleStoredReportNotFound(notFound, request);
+        }
+        if (cause instanceof StorageUnavailableException unavailable) {
+            return handleStorageUnavailable(unavailable, request);
+        }
+        if (cause instanceof AsyncTimeoutException timeout) {
+            return handleAsyncTimeout(timeout, request);
+        }
+        if (cause instanceof InvalidBatchRequestException invalid) {
+            return handleInvalidBatch(invalid, request);
+        }
+        if (cause instanceof TimeoutException) {
+            return handleAsyncTimeout(new AsyncTimeoutException("Превышено время ожидания ответа файлового хранилища", cause), request);
+        }
+        log.error("Необработанная асинхронная ошибка", cause);
+        return response(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера", request, null);
     }
 
     @ExceptionHandler(ConflictException.class)
@@ -112,5 +164,14 @@ public class GlobalExceptionHandler {
             current = current.getCause();
         }
         return false;
+    }
+
+    private static Throwable unwrap(Throwable exception) {
+        Throwable current = exception;
+        while ((current instanceof CompletionException || current instanceof ExecutionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 }

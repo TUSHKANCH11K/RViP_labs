@@ -18,8 +18,9 @@ public class GatewayConfig {
     public OpenAPI gatewayOpenApi() {
         return new OpenAPI().info(new Info()
                 .title("Шлюз учета договоров")
-                .description("Единая точка входа: /api/contracts/**, /api/reports/**, /api/files/** (GET/DELETE). "
+                .description("Единая точка входа: /api/contracts/**, /api/stored-reports/**, /api/reports/**, /api/files/** (GET/DELETE). "
                         + "POST /api/reports/contracts/export — асинхронный (202 QUEUED) через RabbitMQ. "
+                        + "GET /api/stored-reports/** — CSV из MinIO через CompletableFuture в contract-service. "
                         + "POST /api/files через шлюз закрыт. GET /api/contracts/search через шлюз закрыт.")
                 .version("0.1.0"));
     }

@@ -13,7 +13,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Сервис учета договоров")
-                        .description("Лабораторная работа №1. Учет контрагентов и договоров: открытие, закрытие, смена менеджера, отчет.")
+                        .description("Лабораторные работы №1 и №6. Учет договоров и асинхронное чтение CSV из file-service (CompletableFuture).")
                         .version("0.1.0"));
     }
 }

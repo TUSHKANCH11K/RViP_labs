@@ -6,6 +6,11 @@ app:
   logstash:
     host: ${LOGSTASH_HOST:localhost}
     port: ${LOGSTASH_PORT:5044}
+  stored-reports:
+    timeout-seconds: ${STORED_REPORTS_TIMEOUT_SECONDS:15}
+
+file-service:
+  url: ${FILE_SERVICE_URL:http://localhost:8083}
 
 spring:
   application:
@@ -33,6 +38,17 @@ management:
     health:
       probes:
         enabled: true
+      show-details: when_authorized
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
 
 springdoc:
   api-docs:
