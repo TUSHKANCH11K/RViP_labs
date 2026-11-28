@@ -20,7 +20,6 @@ services:
       - rvip-net
 
   minio:
-    # Официальный образ minio/minio. Если Docker Hub отдаёт denied — см. README (retaggable fallback).
     image: ${MINIO_IMAGE:-minio/minio:latest}
     container_name: rvip-minio
     command: server /data --console-address ":9001"
@@ -37,6 +36,25 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
+    networks:
+      - rvip-net
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rvip-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rvip}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rvip}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks:
       - rvip-net
 
@@ -78,6 +96,8 @@ services:
     depends_on:
       minio:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SERVER_PORT: 8083
@@ -85,6 +105,10 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-reports}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -108,13 +132,16 @@ services:
     depends_on:
       contract-service:
         condition: service_healthy
-      file-service:
+      rabbitmq:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SERVER_PORT: 8082
       CONTRACT_SERVICE_URL: http://contract-service:8081
-      FILE_SERVICE_URL: http://file-service:8083
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -147,6 +174,9 @@ services:
       CONTRACT_SERVICE_URL: http://contract-service:8081
       REPORT_SERVICE_URL: http://report-service:8082
       FILE_SERVICE_URL: http://file-service:8083
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -165,6 +195,7 @@ services:
 volumes:
   rvip-pgdata:
   minio-data:
+  rabbitmq-data:
 
 networks:
   rvip-net:

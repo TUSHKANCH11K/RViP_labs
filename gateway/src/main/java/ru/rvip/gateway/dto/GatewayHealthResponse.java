@@ -13,6 +13,7 @@ public record GatewayHealthResponse(
         ServiceHealth contractService,
         ServiceHealth reportService,
         ServiceHealth fileService,
+        ServiceHealth rabbitMq,
         @Schema(description = "Какие сервисы недоступны", example = "Недоступен: contract-service")
         String message
 ) {

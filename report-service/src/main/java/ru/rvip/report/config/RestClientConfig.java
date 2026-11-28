@@ -9,7 +9,7 @@ import org.springframework.web.client.RestTemplate;
 import java.time.Duration;
 
 @Configuration
-@EnableConfigurationProperties({ContractServiceProperties.class, FileServiceProperties.class})
+@EnableConfigurationProperties(ContractServiceProperties.class)
 public class RestClientConfig {
 
     @Bean
@@ -17,14 +17,6 @@ public class RestClientConfig {
         return builder
                 .connectTimeout(Duration.ofSeconds(5))
                 .readTimeout(Duration.ofSeconds(5))
-                .build();
-    }
-
-    @Bean
-    public RestTemplate fileRestTemplate(RestTemplateBuilder builder) {
-        return builder
-                .connectTimeout(Duration.ofSeconds(5))
-                .readTimeout(Duration.ofSeconds(15))
                 .build();
     }
 }

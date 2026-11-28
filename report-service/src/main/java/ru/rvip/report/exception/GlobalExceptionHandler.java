@@ -30,11 +30,11 @@ public class GlobalExceptionHandler {
         this.objectMapper = objectMapper;
     }
 
-    @ExceptionHandler(FileServiceUnavailableException.class)
-    public ResponseEntity<ErrorResponse> handleFileUnavailable(FileServiceUnavailableException exception,
-                                                                HttpServletRequest request) {
-        log.warn("Сервис файлов недоступен: {}", exception.getMessage());
-        return response(HttpStatus.SERVICE_UNAVAILABLE, "Сервис файлов недоступен", request, null);
+    @ExceptionHandler(QueueUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleQueueUnavailable(QueueUnavailableException exception,
+                                                                 HttpServletRequest request) {
+        log.warn("Очередь RabbitMQ недоступна: {}", exception.getMessage());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "Очередь RabbitMQ недоступна", request, null);
     }
 
     @ExceptionHandler(ResourceAccessException.class)

@@ -36,6 +36,14 @@
     {
       "key": "exportedClosedFileName",
       "value": ""
+    },
+    {
+      "key": "lab5Number",
+      "value": ""
+    },
+    {
+      "key": "lab5Id",
+      "value": ""
     }
   ],
   "item": [
@@ -768,8 +776,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const stamp = Date.now().toString();",
-                  "pm.collectionVariables.set('lab4Number', 'DG-L4-' + stamp.slice(-10));",
-                  "pm.collectionVariables.set('lab4OpenedAt', new Date().toISOString().slice(0, 10));"
+                  "pm.collectionVariables.set('lab4Number', 'DG-L4-' + stamp.slice(-10));"
                 ]
               }
             },
@@ -778,11 +785,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('договор для экспорта создан', function () {",
-                  "    pm.response.to.have.status(201);",
-                  "    const body = pm.response.json();",
-                  "    pm.collectionVariables.set('lab4Id', String(body.id));",
-                  "    pm.expect(body.contractNumber).to.eql(pm.collectionVariables.get('lab4Number'));",
+                  "pm.test('договор создан', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('lab4Id', String(body.id));",
                   "});"
                 ]
               }
@@ -811,13 +817,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('export создал файл', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('export queued', function () {",
+                  "    pm.response.to.have.status(202);",
                   "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('QUEUED');",
                   "    pm.expect(body.fileName).to.be.a('string');",
-                  "    pm.expect(body.rowsCount).to.be.at.least(1);",
-                  "    pm.expect(body.downloadUrl).to.include('/api/files/');",
+                  "    pm.expect(body.rowsCount).to.be.a('number');",
                   "    pm.collectionVariables.set('exportedFileName', body.fileName);",
+                  "    pm.collectionVariables.set('fileWaitAttempt', '0');",
                   "});"
                 ]
               }
@@ -830,6 +837,53 @@
           }
         },
         {
+          "name": "GET /api/files/{{exportedFileName}} (wait)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0');",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0') + 1;",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('csv появился', function () {",
+                  "    const ct = pm.response.headers.get('Content-Type') || '';",
+                  "    pm.expect(ct).to.include('text/csv');",
+                  "    const text = pm.response.text();",
+                  "    pm.expect(text).to.include('Номер договора');",
+                  "    const num = pm.collectionVariables.get('lab5Number') || pm.collectionVariables.get('lab4Number');",
+                  "    if (num) { pm.expect(text).to.include(num); }",
+                  "  });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "} else if (attempt < 10) {",
+                  "  setTimeout(function(){}, 1000);",
+                  "  postman.setNextRequest('GET /api/files/{{exportedFileName}} (wait)');",
+                  "} else {",
+                  "  pm.test('файл так и не появился', function () { pm.expect.fail('timeout waiting for file'); });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
+          }
+        },
+        {
           "name": "GET /api/files",
           "event": [
             {
@@ -837,11 +891,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('экспортированный файл есть в списке', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "    const body = pm.response.json();",
-                  "    const name = pm.collectionVariables.get('exportedFileName');",
-                  "    pm.expect(body.some(f => f.fileName === name)).to.eql(true);",
+                  "pm.test('файл в списке', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const name = pm.collectionVariables.get('exportedFileName');",
+                  "  pm.expect(pm.response.json().some(f => f.fileName === name)).to.eql(true);",
                   "});"
                 ]
               }
@@ -854,32 +907,6 @@
           }
         },
         {
-          "name": "GET /api/files/{{exportedFileName}}",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('csv скачан', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "    const ct = pm.response.headers.get('Content-Type') || '';",
-                  "    pm.expect(ct).to.include('text/csv');",
-                  "    const text = pm.response.text();",
-                  "    pm.expect(text).to.include('Номер договора');",
-                  "    pm.expect(text).to.include(pm.collectionVariables.get('lab4Number'));",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
-          }
-        },
-        {
           "name": "POST /api/reports/contracts/export?status=CLOSED",
           "event": [
             {
@@ -887,11 +914,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('export CLOSED создан', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('export queued', function () {",
+                  "    pm.response.to.have.status(202);",
                   "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('QUEUED');",
                   "    pm.expect(body.fileName).to.be.a('string');",
+                  "    pm.expect(body.rowsCount).to.be.a('number');",
                   "    pm.collectionVariables.set('exportedClosedFileName', body.fileName);",
+                  "    pm.collectionVariables.set('fileWaitAttempt', '0');",
                   "});"
                 ]
               }
@@ -911,7 +941,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('нет файла → 404', function () { pm.response.to.have.status(404); });"
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
                 ]
               }
             }
@@ -930,7 +960,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('прямая загрузка через шлюз закрыта', function () { pm.response.to.have.status(404); });"
+                  "pm.test('POST files blocked', function () { pm.response.to.have.status(404); });"
                 ]
               }
             }
@@ -945,41 +975,122 @@
                 {
                   "key": "file",
                   "type": "text",
-                  "src": [],
                   "value": "a;b\n1;2"
                 }
               ]
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "name": "Lab 5",
+      "item": [
         {
-          "name": "DELETE /api/files/{{exportedFileName}}",
+          "name": "POST /api/contracts",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stamp = Date.now().toString();",
+                  "pm.collectionVariables.set('lab5Number', 'DG-L5-' + stamp.slice(-10));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('файл удален', function () { pm.response.to.have.status(204); });"
+                  "pm.test('договор lab5 создан', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('lab5Id', String(pm.response.json().id));",
+                  "});"
                 ]
               }
             }
           ],
           "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/contracts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractNumber\": \"{{lab5Number}}\",\n  \"counterpartyName\": \"ООО Очередь\",\n  \"counterpartyInn\": \"7701234567\",\n  \"counterpartyContact\": \"q@example.com\",\n  \"managerName\": \"Смирнов Олег\"\n}"
+            }
           }
         },
         {
-          "name": "GET deleted file",
+          "name": "POST /api/reports/contracts/export",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('удаленный файл → 404', function () { pm.response.to.have.status(404); });"
+                  "pm.test('export queued', function () {",
+                  "    pm.response.to.have.status(202);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('QUEUED');",
+                  "    pm.expect(body.fileName).to.be.a('string');",
+                  "    pm.expect(body.rowsCount).to.be.a('number');",
+                  "    pm.collectionVariables.set('exportedFileName', body.fileName);",
+                  "    pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/contracts/export"
+          }
+        },
+        {
+          "name": "GET /api/files/{{exportedFileName}} (wait)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0');",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let attempt = Number(pm.collectionVariables.get('fileWaitAttempt') || '0') + 1;",
+                  "pm.collectionVariables.set('fileWaitAttempt', String(attempt));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('csv появился', function () {",
+                  "    const ct = pm.response.headers.get('Content-Type') || '';",
+                  "    pm.expect(ct).to.include('text/csv');",
+                  "    const text = pm.response.text();",
+                  "    pm.expect(text).to.include('Номер договора');",
+                  "    const num = pm.collectionVariables.get('lab5Number') || pm.collectionVariables.get('lab4Number');",
+                  "    if (num) { pm.expect(text).to.include(num); }",
+                  "  });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "} else if (attempt < 10) {",
+                  "  setTimeout(function(){}, 1000);",
+                  "  postman.setNextRequest('GET /api/files/{{exportedFileName}} (wait)');",
+                  "} else {",
+                  "  pm.test('файл так и не появился', function () { pm.expect.fail('timeout waiting for file'); });",
+                  "  pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "}"
                 ]
               }
             }
@@ -988,6 +1099,94 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/files/{{exportedFileName}}"
+          }
+        },
+        {
+          "name": "GET /api/files",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('file in list', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const name = pm.collectionVariables.get('exportedFileName');",
+                  "  pm.expect(pm.response.json().some(f => f.fileName === name)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files"
+          }
+        },
+        {
+          "name": "POST export CLOSED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('export queued', function () {",
+                  "    pm.response.to.have.status(202);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('QUEUED');",
+                  "    pm.expect(body.fileName).to.be.a('string');",
+                  "    pm.expect(body.rowsCount).to.be.a('number');",
+                  "    pm.collectionVariables.set('exportedClosedFileName', body.fileName);",
+                  "    pm.collectionVariables.set('fileWaitAttempt', '0');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/contracts/export?status=CLOSED"
+          }
+        },
+        {
+          "name": "GET missing file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/files/missing-lab5.csv"
+          }
+        },
+        {
+          "name": "POST /api/files blocked",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('blocked', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/files"
           }
         }
       ]

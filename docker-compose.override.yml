@@ -1,5 +1,5 @@
 # Подключается автоматически к docker compose up и открывает сервисы для отладки.
-# Чтобы наружу был виден только шлюз и консоль MinIO, запускайте:
+# Чтобы наружу были только шлюз, консоль MinIO и консоль RabbitMQ:
 # docker compose -f docker-compose.yml up --build
 services:
   contract-service:
@@ -12,3 +12,7 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+  rabbitmq:
+    ports:
+      - "5672:5672"
+      - "15672:15672"

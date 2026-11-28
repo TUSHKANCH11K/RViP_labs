@@ -2,14 +2,14 @@ package ru.rvip.report.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import ru.rvip.common.messaging.ReportFileMessage;
 import ru.rvip.report.client.ContractItem;
 import ru.rvip.report.client.ContractPage;
 import ru.rvip.report.client.ContractsClient;
-import ru.rvip.report.client.FileServiceClient;
-import ru.rvip.report.client.FileUploadResult;
 import ru.rvip.report.csv.CsvReportBuilder;
 import ru.rvip.report.dto.ReportExportResponse;
 import ru.rvip.report.dto.ReportItem;
@@ -17,16 +17,14 @@ import ru.rvip.report.dto.ReportPageResponse;
 import ru.rvip.report.dto.ReportStatus;
 import ru.rvip.report.dto.ReportSummaryResponse;
 import ru.rvip.report.mapper.ReportMapper;
+import ru.rvip.report.messaging.ReportFilePublisher;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,13 +35,13 @@ class ReportServiceTest {
     private ContractsClient contractsClient;
 
     @Mock
-    private FileServiceClient fileServiceClient;
-
-    @Mock
     private ReportMapper reportMapper;
 
     @Mock
     private CsvReportBuilder csvReportBuilder;
+
+    @Mock
+    private ReportFilePublisher reportFilePublisher;
 
     @InjectMocks
     private ReportService reportService;
@@ -77,7 +75,7 @@ class ReportServiceTest {
     }
 
     @Test
-    void exportUploadsCsvToFileService() {
+    void exportPublishesQueuedMessage() {
         LocalDate today = LocalDate.now();
         ContractItem item = new ContractItem(1L, "ДГ-1", "ООО", "7707083893", null,
                 "Иванова", ReportStatus.ACTIVE, today, null);
@@ -87,14 +85,15 @@ class ReportServiceTest {
                 .thenReturn(new ContractPage(List.of(item), 1, 0, 100));
         when(reportMapper.toItem(item, today)).thenReturn(reportItem);
         when(csvReportBuilder.build(anyList())).thenReturn("csv".getBytes());
-        when(fileServiceClient.upload(any(), any())).thenReturn(
-                new FileUploadResult("report-contracts-test.csv", 3, "text/csv", OffsetDateTime.now()));
 
         ReportExportResponse exported = reportService.exportContracts(null, null, null, null);
 
-        assertEquals("report-contracts-test.csv", exported.fileName());
+        assertEquals("QUEUED", exported.status());
         assertEquals(1, exported.rowsCount());
-        assertTrue(exported.downloadUrl().endsWith("/api/files/report-contracts-test.csv"));
-        verify(fileServiceClient).upload(any(), eq("csv".getBytes()));
+        assertTrue(exported.downloadUrl().startsWith("/api/files/"));
+        ArgumentCaptor<ReportFileMessage> captor = ArgumentCaptor.forClass(ReportFileMessage.class);
+        verify(reportFilePublisher).publish(captor.capture());
+        assertEquals(exported.messageId(), captor.getValue().messageId());
+        assertEquals(exported.fileName(), captor.getValue().fileName());
     }
 }

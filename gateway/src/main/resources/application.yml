@@ -5,6 +5,9 @@ app:
   contract-service-url: ${CONTRACT_SERVICE_URL:http://localhost:8081}
   report-service-url: ${REPORT_SERVICE_URL:http://localhost:8082}
   file-service-url: ${FILE_SERVICE_URL:http://localhost:8083}
+  rabbitmq-management-url: ${RABBITMQ_MANAGEMENT_URL:http://localhost:15672}
+  rabbitmq-user: ${RABBITMQ_USER:rvip}
+  rabbitmq-password: ${RABBITMQ_PASSWORD:rvip}
   logstash:
     host: ${LOGSTASH_HOST:localhost}
     port: ${LOGSTASH_PORT:5044}

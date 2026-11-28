@@ -13,12 +13,18 @@ spring:
   jackson:
     serialization:
       write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:rvip}
+    password: ${RABBITMQ_PASSWORD:rvip}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 contract-service:
   url: ${CONTRACT_SERVICE_URL:http://localhost:8081}
-
-file-service:
-  url: ${FILE_SERVICE_URL:http://localhost:8083}
 
 management:
   endpoints:

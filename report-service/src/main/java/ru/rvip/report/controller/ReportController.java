@@ -75,14 +75,14 @@ public class ReportController {
     }
 
     @PostMapping("/contracts/export")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Экспорт отчета в CSV и сохранение в файловое хранилище",
-            description = "Те же фильтры, что у списка, без пагинации. CSV уходит в file-service через RestTemplate.")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Асинхронный экспорт отчета в CSV через очередь",
+            description = "Те же фильтры, что у списка, без пагинации. CSV публикуется в RabbitMQ; file-service сохраняет файл в MinIO чуть позже. Ответ 202 QUEUED.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Файл сохранен"),
+            @ApiResponse(responseCode = "202", description = "Сообщение поставлено в очередь"),
             @ApiResponse(responseCode = "400", description = "Некорректные параметры",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "503", description = "Сервис договоров или файлов недоступен",
+            @ApiResponse(responseCode = "503", description = "Сервис договоров или RabbitMQ недоступен",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ReportExportResponse export(

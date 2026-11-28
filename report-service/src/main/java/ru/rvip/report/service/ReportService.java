@@ -3,11 +3,10 @@ package ru.rvip.report.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import ru.rvip.common.messaging.ReportFileMessage;
 import ru.rvip.report.client.ContractItem;
 import ru.rvip.report.client.ContractPage;
 import ru.rvip.report.client.ContractsClient;
-import ru.rvip.report.client.FileServiceClient;
-import ru.rvip.report.client.FileUploadResult;
 import ru.rvip.report.csv.CsvReportBuilder;
 import ru.rvip.report.dto.ReportExportResponse;
 import ru.rvip.report.dto.ReportItem;
@@ -15,12 +14,17 @@ import ru.rvip.report.dto.ReportPageResponse;
 import ru.rvip.report.dto.ReportStatus;
 import ru.rvip.report.dto.ReportSummaryResponse;
 import ru.rvip.report.mapper.ReportMapper;
+import ru.rvip.report.messaging.ReportFilePublisher;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -31,9 +35,9 @@ public class ReportService {
     private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     private final ContractsClient contractsClient;
-    private final FileServiceClient fileServiceClient;
     private final ReportMapper reportMapper;
     private final CsvReportBuilder csvReportBuilder;
+    private final ReportFilePublisher reportFilePublisher;
 
     public ReportPageResponse findContracts(ReportStatus status,
                                              String managerName,
@@ -63,11 +67,24 @@ public class ReportService {
         List<ReportItem> items = loadAll(status, managerName, openedFrom, openedTo);
         byte[] csv = csvReportBuilder.build(items);
         String fileName = "report-contracts-" + FILE_TS.format(LocalDateTime.now()) + ".csv";
-        FileUploadResult uploaded = fileServiceClient.upload(fileName, csv);
-        String storedName = uploaded == null || uploaded.fileName() == null ? fileName : uploaded.fileName();
-        long size = uploaded == null ? csv.length : uploaded.size();
-        log.info("Отчет экспортирован: file={}, rows={}, size={}", storedName, items.size(), size);
-        return new ReportExportResponse(storedName, size, items.size(), "/api/files/" + storedName);
+        String messageId = UUID.randomUUID().toString();
+        ReportFileMessage message = new ReportFileMessage(
+                messageId,
+                fileName,
+                "text/csv",
+                new String(csv, StandardCharsets.UTF_8),
+                items.size(),
+                OffsetDateTime.now(ZoneOffset.UTC).toString()
+        );
+        reportFilePublisher.publish(message);
+        log.info("Экспорт поставлен в очередь: messageId={}, file={}, rows={}", messageId, fileName, items.size());
+        return new ReportExportResponse(
+                messageId,
+                fileName,
+                items.size(),
+                "QUEUED",
+                "/api/files/" + fileName
+        );
     }
 
     private List<ReportItem> loadAll(ReportStatus status,

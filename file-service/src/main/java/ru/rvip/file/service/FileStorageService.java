@@ -22,7 +22,9 @@ import ru.rvip.file.exception.FileNotFoundException;
 import ru.rvip.file.exception.InvalidFileException;
 import ru.rvip.file.exception.StorageUnavailableException;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -31,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -116,6 +119,71 @@ public class FileStorageService {
             throw exception;
         } catch (Exception exception) {
             throw new StorageUnavailableException("Не удалось скачать файл из MinIO", exception);
+        }
+    }
+
+    /**
+     * Сохраняет CSV из сообщения очереди. Идемпотентно по имени объекта / messageId в метаданных.
+     *
+     * @return true если объект записан, false если пропущен как дубликат
+     */
+    public boolean storeFromQueue(String messageId, String fileName, String contentType, String content) {
+        String objectName = sanitizeFileName(fileName);
+        if (content == null || content.isBlank()) {
+            throw new InvalidFileException("Содержимое файла пустое");
+        }
+        if (!objectName.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+            throw new InvalidFileException("Разрешены только файлы .csv");
+        }
+        try {
+            if (objectExists(objectName)) {
+                var stat = minioClient.statObject(StatObjectArgs.builder()
+                        .bucket(properties.bucket())
+                        .object(objectName)
+                        .build());
+                String existingMessageId = stat.userMetadata() == null ? null : stat.userMetadata().get("messageid");
+                if (existingMessageId == null || messageId.equals(existingMessageId) || messageId.equalsIgnoreCase(existingMessageId)) {
+                    log.info("Пропуск дубликата messageId={}, fileName={}", messageId, objectName);
+                    return false;
+                }
+            }
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            String resolvedType = resolveContentType(contentType);
+            try (InputStream inputStream = new ByteArrayInputStream(bytes)) {
+                minioClient.putObject(PutObjectArgs.builder()
+                        .bucket(properties.bucket())
+                        .object(objectName)
+                        .stream(inputStream, bytes.length, -1)
+                        .contentType(resolvedType)
+                        .userMetadata(Map.of("messageid", messageId == null ? "" : messageId))
+                        .build());
+            }
+            log.info("Файл из очереди сохранен в MinIO: messageId={}, name={}, size={}", messageId, objectName, bytes.length);
+            return true;
+        } catch (InvalidFileException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new StorageUnavailableException("Не удалось сохранить файл из очереди в MinIO", exception);
+        }
+    }
+
+    public boolean objectExists(String fileName) {
+        String objectName = sanitizeFileName(fileName);
+        try {
+            minioClient.statObject(StatObjectArgs.builder()
+                    .bucket(properties.bucket())
+                    .object(objectName)
+                    .build());
+            return true;
+        } catch (ErrorResponseException exception) {
+            if (exception.errorResponse() != null && "NoSuchKey".equals(exception.errorResponse().code())) {
+                return false;
+            }
+            throw new StorageUnavailableException("Не удалось проверить файл в MinIO", exception);
+        } catch (InvalidFileException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new StorageUnavailableException("Не удалось проверить файл в MinIO", exception);
         }
     }
 

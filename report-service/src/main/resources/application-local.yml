@@ -1,5 +1,7 @@
 contract-service:
   url: ${CONTRACT_SERVICE_URL:http://localhost:8081}
 
-file-service:
-  url: ${FILE_SERVICE_URL:http://localhost:8083}
+spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}

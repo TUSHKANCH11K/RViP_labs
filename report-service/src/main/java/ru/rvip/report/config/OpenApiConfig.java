@@ -13,7 +13,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Сервис отчетов")
-                        .description("Лабораторные работы №2–4. Отчеты по договорам через contract-service и экспорт CSV в file-service.")
+                        .description("Лабораторные работы №2–5. Отчеты через contract-service; CSV публикуется в RabbitMQ для file-service.")
                         .version("0.1.0"));
     }
 }
