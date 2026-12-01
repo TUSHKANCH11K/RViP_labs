@@ -15,6 +15,7 @@ import ru.rvip.report.dto.ReportStatus;
 import ru.rvip.report.dto.ReportSummaryResponse;
 import ru.rvip.report.mapper.ReportMapper;
 import ru.rvip.report.messaging.ReportFilePublisher;
+import ru.rvip.report.metrics.ReportMetrics;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -38,6 +39,7 @@ public class ReportService {
     private final ReportMapper reportMapper;
     private final CsvReportBuilder csvReportBuilder;
     private final ReportFilePublisher reportFilePublisher;
+    private final ReportMetrics reportMetrics;
 
     public ReportPageResponse findContracts(ReportStatus status,
                                              String managerName,
@@ -64,27 +66,34 @@ public class ReportService {
                                                  String managerName,
                                                  LocalDate openedFrom,
                                                  LocalDate openedTo) {
-        List<ReportItem> items = loadAll(status, managerName, openedFrom, openedTo);
-        byte[] csv = csvReportBuilder.build(items);
-        String fileName = "report-contracts-" + FILE_TS.format(LocalDateTime.now()) + ".csv";
-        String messageId = UUID.randomUUID().toString();
-        ReportFileMessage message = new ReportFileMessage(
-                messageId,
-                fileName,
-                "text/csv",
-                new String(csv, StandardCharsets.UTF_8),
-                items.size(),
-                OffsetDateTime.now(ZoneOffset.UTC).toString()
-        );
-        reportFilePublisher.publish(message);
-        log.info("Экспорт поставлен в очередь: messageId={}, file={}, rows={}", messageId, fileName, items.size());
-        return new ReportExportResponse(
-                messageId,
-                fileName,
-                items.size(),
-                "QUEUED",
-                "/api/files/" + fileName
-        );
+        var sample = reportMetrics.startExport();
+        try {
+            List<ReportItem> items = loadAll(status, managerName, openedFrom, openedTo);
+            byte[] csv = csvReportBuilder.build(items);
+            String fileName = "report-contracts-" + FILE_TS.format(LocalDateTime.now()) + ".csv";
+            String messageId = UUID.randomUUID().toString();
+            ReportFileMessage message = new ReportFileMessage(
+                    messageId,
+                    fileName,
+                    "text/csv",
+                    new String(csv, StandardCharsets.UTF_8),
+                    items.size(),
+                    OffsetDateTime.now(ZoneOffset.UTC).toString()
+            );
+            reportFilePublisher.publish(message);
+            reportMetrics.recordExportQueued(sample);
+            log.info("Экспорт поставлен в очередь: messageId={}, file={}, rows={}", messageId, fileName, items.size());
+            return new ReportExportResponse(
+                    messageId,
+                    fileName,
+                    items.size(),
+                    "QUEUED",
+                    "/api/files/" + fileName
+            );
+        } catch (RuntimeException exception) {
+            reportMetrics.recordExportFailed(sample);
+            throw exception;
+        }
     }
 
     private List<ReportItem> loadAll(ReportStatus status,

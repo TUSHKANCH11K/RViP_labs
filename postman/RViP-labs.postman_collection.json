@@ -60,9 +60,134 @@
     {
       "key": "fileWaitAttempt",
       "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "authHeader",
+      "value": ""
+    },
+    {
+      "key": "sortDurationMs",
+      "value": ""
+    },
+    {
+      "key": "threads",
+      "value": "1"
     }
   ],
   "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /api/auth/login (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login admin', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.tokenType).to.eql('Bearer');",
+                  "  pm.expect(b.accessToken).to.be.a('string');",
+                  "  pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "  pm.environment.set('accessToken', b.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "POST /api/auth/login (user)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login user', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const token = pm.response.json().accessToken;",
+                  "  pm.collectionVariables.set('userToken', token);",
+                  "  pm.environment.set('userToken', token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"user\",\n  \"password\": \"user123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET /api/auth/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('me', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.username).to.eql('admin');",
+                  "  pm.expect(b.roles).to.include('ADMIN');",
+                  "  pm.expect(b.name).to.eql('Виктория Кудяева');",
+                  "  console.log('JWT name:', b.name);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
     {
       "name": "01 Health",
       "item": [
@@ -1230,6 +1355,7 @@
                   "pm.test('created', function () {",
                   "  pm.response.to.have.status(201);",
                   "  pm.collectionVariables.set('lab6Id', String(pm.response.json().id));",
+                  "  pm.collectionVariables.set('contractId', String(pm.response.json().id));",
                   "});"
                 ]
               }
@@ -1459,6 +1585,449 @@
           }
         }
       ]
+    },
+    {
+      "name": "Lab 7",
+      "item": [
+        {
+          "name": "GET without token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('trace header', function () {",
+                  "  pm.expect(pm.response.headers.get('X-Trace-Id') || pm.response.headers.get('x-trace-id')).to.be.ok;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts"
+          }
+        },
+        {
+          "name": "GET garbage token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 bad token', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not.a.jwt",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts"
+          }
+        },
+        {
+          "name": "POST login wrong password -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 login', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrong\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "POST /api/contracts (for delete)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('contractId', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractNumber\": \"DG-L7-{{$timestamp}}\",\n  \"counterpartyName\": \"ООО JWT\",\n  \"counterpartyInn\": \"7701234567\",\n  \"managerName\": \"Админов\"\n}"
+            },
+            "url": "{{baseUrl}}/api/contracts"
+          }
+        },
+        {
+          "name": "DELETE as user -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/{{contractId}}"
+          }
+        },
+        {
+          "name": "DELETE as admin -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/{{contractId}}"
+          }
+        },
+        {
+          "name": "GET /actuator/prometheus via gateway -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 actuator', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab 8",
+      "item": [
+        {
+          "name": "POST /api/contracts/seed?count=200000",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('seed 200000', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().inserted).to.eql(200000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/seed?count=200000",
+            "description": "Таймаут Postman: Settings → General → Request timeout in ms = 0. Генерация 200000 договоров может занять несколько минут."
+          }
+        },
+        {
+          "name": "GET /api/contracts/sorted/demo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('demo example', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.sorted).to.eql([1,2,2,2,3,3,5,6,8,9,11]);",
+                  "  pm.expect(b.rounds.length).to.eql(4);",
+                  "  pm.expect(b.rounds.map(r => r.threads)).to.eql([5,3,2,1]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/contracts/sorted/demo?ids=3,2,6,9,2,3,5,8,2,1,11&threads=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "contracts",
+                "sorted",
+                "demo"
+              ],
+              "query": [
+                {
+                  "key": "ids",
+                  "value": "3,2,6,9,2,3,5,8,2,1,11"
+                },
+                {
+                  "key": "threads",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/contracts/sorted threads",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('sorted page', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.sortDurationMs).to.be.above(0);",
+                  "  pm.expect(b.effectiveThreads).to.eql(Number(pm.variables.get('threads')));",
+                  "  const dates = b.items.map(i => i.openedAt);",
+                  "  const sorted = dates.slice().sort();",
+                  "  pm.expect(dates).to.eql(sorted);",
+                  "  pm.collectionVariables.set('sortDurationMs', String(b.sortDurationMs));",
+                  "  console.log('threads', pm.variables.get('threads'), 'sortDurationMs', b.sortDurationMs);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/sorted?sortBy=openedAt&order=asc&threads={{threads}}&limit=5",
+            "description": "Collection Runner + postman/threads.csv (колонка threads: 1,2,4,8,16)."
+          }
+        },
+        {
+          "name": "GET /api/contracts/sorted/benchmark",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('benchmark rows', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.results.length).to.eql(5);",
+                  "});",
+                  "const template = `<table><tr><th>threads</th><th>medianMs</th><th>speedupVsOneThread</th></tr>",
+                  "  {{#each response.results}}<tr><td>{{threads}}</td><td>{{medianMs}}</td><td>{{speedupVsOneThread}}</td></tr>{{/each}}</table>`;",
+                  "pm.visualizer.set(template, {response: pm.response.json()});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/sorted/benchmark?threads=1,2,4,8,16&repeat=5&sortBy=openedAt&order=asc",
+            "description": "Может выполняться долго. Увеличьте request timeout в Postman."
+          }
+        },
+        {
+          "name": "GET sorted sortBy=foo -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 sortBy', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/sorted?sortBy=foo"
+          }
+        },
+        {
+          "name": "GET sorted threads=0 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 threads', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/sorted?threads=0"
+          }
+        },
+        {
+          "name": "GET sorted without token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/sorted"
+          }
+        },
+        {
+          "name": "POST seed as user -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/seed?count=1"
+          }
+        },
+        {
+          "name": "DELETE /api/contracts/seed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deleted seed', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().deleted).to.be.at.least(200000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/contracts/seed"
+          }
+        }
+      ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

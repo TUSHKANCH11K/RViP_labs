@@ -58,6 +58,63 @@ services:
     networks:
       - rvip-net
 
+  zipkin:
+    image: openzipkin/zipkin
+    container_name: rvip-zipkin
+    ports:
+      - "9411:9411"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9411/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - rvip-net
+
+  prometheus:
+    image: prom/prometheus
+    container_name: rvip-prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/healthy || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - rvip-net
+
+  grafana:
+    image: grafana/grafana
+    container_name: rvip-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: light
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - rvip-net
+
   contract-service:
     build:
       context: .
@@ -68,6 +125,8 @@ services:
         condition: service_healthy
       file-service:
         condition: service_healthy
+      zipkin:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: docker
       DB_HOST: db
@@ -76,6 +135,8 @@ services:
       DB_USER: ${DB_USER:-contracts}
       DB_PASSWORD: ${DB_PASSWORD:-contracts}
       FILE_SERVICE_URL: http://file-service:8083
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_TOOL_OPTIONS: -Xmx1g
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -101,6 +162,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      zipkin:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SERVER_PORT: 8083
@@ -112,6 +175,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -137,6 +201,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      zipkin:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SERVER_PORT: 8082
@@ -145,6 +211,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
@@ -172,6 +239,8 @@ services:
         condition: service_healthy
       file-service:
         condition: service_healthy
+      zipkin:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: docker
       CONTRACT_SERVICE_URL: http://contract-service:8081
@@ -180,18 +249,23 @@ services:
       RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
       RABBITMQ_USER: ${RABBITMQ_USER:-rvip}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rvip}
+      JWT_SECRET: ${JWT_SECRET:-abcdefghijklmnopqrstuvwxyz0123456789secret}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
       LOGSTASH_HOST: ${LOGSTASH_HOST:-host.docker.internal}
       LOGSTASH_PORT: ${LOGSTASH_PORT:-5044}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
+    expose:
+      - "8088"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      start_period: 40s
     networks:
       - rvip-net
 
@@ -199,6 +273,8 @@ volumes:
   rvip-pgdata:
   minio-data:
   rabbitmq-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   rvip-net:

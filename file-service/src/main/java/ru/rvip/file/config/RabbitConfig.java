@@ -37,6 +37,7 @@ public class RabbitConfig {
         configurer.configure(factory, connectionFactory);
         factory.setMessageConverter(jacksonMessageConverter);
         factory.setDefaultRequeueRejected(false);
+        factory.setObservationEnabled(true);
         // AmqpRejectAndDontRequeueException уходит в DLQ сразу, без экспоненциальных повторов.
         factory.setAdviceChain(RetryInterceptorBuilder.stateless()
                 .retryOperations(reportListenerRetryTemplate())

@@ -11,6 +11,22 @@ app:
   logstash:
     host: ${LOGSTASH_HOST:localhost}
     port: ${LOGSTASH_PORT:5044}
+  jwt:
+    secret: ${JWT_SECRET:abcdefghijklmnopqrstuvwxyz0123456789secret}
+    ttl-minutes: ${JWT_TTL_MINUTES:60}
+    issuer: rvip-gateway
+    student-name: ${JWT_STUDENT_NAME:Виктория Кудяева}
+  security:
+    users:
+      - username: admin
+        password-hash: '$2a$10$RRemuzOPK2PySOJjt8O.jO0oCZQqMSK2jxhwile7s27TIRERhvuPS'
+        roles:
+          - ADMIN
+          - USER
+      - username: user
+        password-hash: '$2a$10$8/LNbU1L5JmygBSQBBc.iu8vr6iNtKiqqLxX43ChHjJ2JIZBisfJ6'
+        roles:
+          - USER
 
 spring:
   application:
@@ -20,11 +36,15 @@ spring:
       httpclient:
         connect-timeout: 3000
         response-timeout: 10s
+      metrics:
+        enabled: true
       routes:
         - id: contract-service
           uri: ${app.contract-service-url}
           predicates:
             - Path=/api/contracts/**
+          metadata:
+            response-timeout: 120000
         - id: stored-reports
           uri: ${app.contract-service-url}
           predicates:
@@ -39,14 +59,40 @@ spring:
             - Path=/api/files/**
 
 management:
+  # Отдельный порт: Prometheus скрейпит его внутри docker-сети; с :8080 /actuator/** → 404.
+  server:
+    port: ${MANAGEMENT_PORT:8088}
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       probes:
         enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+  observations:
+    enable:
+      spring.security: false
+    http:
+      server:
+        requests:
+          ignore-patterns: /actuator/.*,/api/health
 
 springdoc:
   swagger-ui:
@@ -63,3 +109,6 @@ springdoc:
 logging:
   level:
     ru.rvip.gateway: INFO
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    console: "%d{ISO8601} %5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}] --- [%15.15t] %-40.40logger{39} : %m%n%wEx"

@@ -1,0 +1,7 @@
+groups:
+  - name: rvip_aliases
+    interval: 5s
+    rules:
+      # Алиас: OpenMetrics запрещает суффикс _created у счётчиков
+      - record: contracts_created_total
+        expr: contracts_creation_total

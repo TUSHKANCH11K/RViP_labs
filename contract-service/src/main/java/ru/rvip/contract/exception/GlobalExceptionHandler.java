@@ -111,6 +111,12 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "Ошибка валидации входных данных", request, fields);
     }
 
+    @ExceptionHandler(InvalidSortException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidSort(InvalidSortException exception, HttpServletRequest request) {
+        log.warn("Некорректные параметры сортировки: {}", exception.getMessage());
+        return response(HttpStatus.BAD_REQUEST, exception.getMessage(), request, null);
+    }
+
     @ExceptionHandler(InvalidSearchException.class)
     public ResponseEntity<ErrorResponse> handleInvalidSearch(InvalidSearchException exception, HttpServletRequest request) {
         log.warn("Ошибка поиска {}: {}", request.getRequestURI(), exception.getFields());

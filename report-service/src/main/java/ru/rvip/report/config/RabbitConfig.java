@@ -23,10 +23,13 @@ public class RabbitConfig {
     }
 
     @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter jacksonMessageConverter) {
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory,
+                                         MessageConverter jacksonMessageConverter) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setMessageConverter(jacksonMessageConverter);
         template.setMandatory(true);
+        // ObservationRegistry берётся из ApplicationContext (см. RabbitTemplate.obtainObservationRegistry).
+        template.setObservationEnabled(true);
         template.setConfirmCallback((correlation, ack, cause) -> {
             if (ack) {
                 log.info("RabbitMQ confirm OK correlation={}", correlation != null ? correlation.getId() : null);

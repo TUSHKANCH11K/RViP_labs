@@ -18,6 +18,7 @@ import ru.rvip.contract.exception.AsyncTimeoutException;
 import ru.rvip.contract.exception.InvalidBatchRequestException;
 import ru.rvip.contract.exception.StorageUnavailableException;
 import ru.rvip.contract.exception.StoredReportNotFoundException;
+import ru.rvip.contract.metrics.ContractMetrics;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -39,17 +40,20 @@ public class StoredReportService {
     private final StoredCsvParser csvParser;
     private final ContractService contractService;
     private final Executor reportExecutor;
+    private final ContractMetrics contractMetrics;
     private final long timeoutSeconds;
 
     public StoredReportService(FileStorageClient fileStorageClient,
                                StoredCsvParser csvParser,
                                ContractService contractService,
                                @Qualifier(AsyncConfig.REPORT_EXECUTOR) Executor reportExecutor,
+                               ContractMetrics contractMetrics,
                                @Value("${app.stored-reports.timeout-seconds:15}") long timeoutSeconds) {
         this.fileStorageClient = fileStorageClient;
         this.csvParser = csvParser;
         this.contractService = contractService;
         this.reportExecutor = reportExecutor;
+        this.contractMetrics = contractMetrics;
         this.timeoutSeconds = timeoutSeconds;
     }
 
@@ -126,11 +130,11 @@ public class StoredReportService {
             itemsFuture = chain;
         }
 
-        return withTimeout(itemsFuture.thenApply(items -> new BatchStoredReportResponse(
-                mode,
-                System.currentTimeMillis() - started,
-                List.copyOf(items)
-        )));
+        return withTimeout(itemsFuture.thenApply(items -> {
+            long durationMs = System.currentTimeMillis() - started;
+            contractMetrics.recordStoredReportsFetch(mode, durationMs);
+            return new BatchStoredReportResponse(mode, durationMs, List.copyOf(items));
+        }));
     }
 
     private CompletableFuture<BatchStoredReportItem> fetchOneHandled(String fileName) {

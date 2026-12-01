@@ -22,8 +22,11 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:rvip}
     password: ${RABBITMQ_PASSWORD:rvip}
+    template:
+      observation-enabled: true
     listener:
       simple:
+        observation-enabled: true
         acknowledge-mode: auto
         default-requeue-rejected: false
         retry:
@@ -44,12 +47,29 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+  observations:
+    http:
+      server:
+        requests:
+          ignore-patterns: /actuator/.*,/api/health
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 springdoc:
   api-docs:
@@ -58,5 +78,8 @@ springdoc:
     path: /swagger-ui.html
 
 logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{user:-}]"
+    console: "%d{ISO8601} %5p ${LOG_LEVEL_PATTERN:-} %X{traceId:-} %X{spanId:-} %X{user:-} --- [%15.15t] %-40.40logger{39} : %m%n%wEx"
   level:
     ru.rvip.file: INFO

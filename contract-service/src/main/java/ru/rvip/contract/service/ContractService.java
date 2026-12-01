@@ -20,6 +20,7 @@ import ru.rvip.common.entity.ContractStatus;
 import ru.rvip.contract.exception.ConflictException;
 import ru.rvip.contract.exception.ResourceNotFoundException;
 import ru.rvip.contract.mapper.ContractMapper;
+import ru.rvip.contract.metrics.ContractMetrics;
 import ru.rvip.contract.repository.ContractRepository;
 
 import java.time.LocalDate;
@@ -35,12 +36,14 @@ public class ContractService {
 
     private final ContractRepository contractRepository;
     private final ContractMapper contractMapper;
+    private final ContractMetrics contractMetrics;
 
     public ContractResponse create(CreateContractRequest request) {
         if (contractRepository.existsByContractNumber(request.contractNumber())) {
             throw new ConflictException("Договор с номером " + request.contractNumber() + " уже существует");
         }
         Contract saved = contractRepository.save(contractMapper.toEntity(request));
+        contractMetrics.recordContractCreated();
         log.info("Открыт договор id={} number={} counterparty={}",
                 saved.getId(), saved.getContractNumber(), saved.getCounterpartyName());
         return contractMapper.toResponse(saved);
@@ -85,6 +88,7 @@ public class ContractService {
         }
         contract.setStatus(ContractStatus.CLOSED);
         contract.setClosedAt(LocalDate.now());
+        contractMetrics.recordContractClosed();
         log.info("Закрыт договор id={} number={} closedAt={}", id, contract.getContractNumber(), contract.getClosedAt());
         return contractMapper.toResponse(contract);
     }

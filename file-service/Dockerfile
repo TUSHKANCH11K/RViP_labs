@@ -3,6 +3,8 @@ WORKDIR /workspace
 COPY gradle gradle
 COPY gradlew settings.gradle build.gradle gradle.properties ./
 COPY common common
+COPY observability observability
+COPY parallel-sort parallel-sort
 COPY contract-service contract-service
 COPY report-service report-service
 COPY file-service file-service

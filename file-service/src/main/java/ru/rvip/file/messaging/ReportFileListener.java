@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import ru.rvip.common.messaging.ReportFileMessage;
 import ru.rvip.common.messaging.ReportsRabbitNames;
 import ru.rvip.file.exception.InvalidFileException;
+import ru.rvip.file.metrics.FileMetrics;
 import ru.rvip.file.service.FileStorageService;
 
 @Slf4j
@@ -16,6 +17,7 @@ import ru.rvip.file.service.FileStorageService;
 public class ReportFileListener {
 
     private final FileStorageService fileStorageService;
+    private final FileMetrics fileMetrics;
 
     @RabbitListener(queues = ReportsRabbitNames.QUEUE)
     public void onMessage(ReportFileMessage message) {
@@ -23,6 +25,7 @@ public class ReportFileListener {
                 || message.fileName() == null || message.fileName().isBlank()
                 || message.content() == null || message.content().isBlank()) {
             log.warn("Невалидное сообщение отчета отклонено без повторов: {}", message);
+            fileMetrics.recordStoreFailed();
             throw new AmqpRejectAndDontRequeueException("Невалидное сообщение ReportFileMessage");
         }
         try {
@@ -32,13 +35,16 @@ public class ReportFileListener {
                     message.contentType(),
                     message.content()
             );
+            fileMetrics.recordStored();
             log.info("Сообщение обработано: messageId={}, fileName={}, stored={}",
                     message.messageId(), message.fileName(), stored);
         } catch (InvalidFileException exception) {
+            fileMetrics.recordStoreFailed();
             log.warn("Невалидное сообщение messageId={}, fileName={}: {}",
                     message.messageId(), message.fileName(), exception.getMessage());
             throw new AmqpRejectAndDontRequeueException(exception.getMessage(), exception);
         } catch (RuntimeException exception) {
+            fileMetrics.recordStoreFailed();
             log.error("Ошибка обработки messageId={}, fileName={}: {}",
                     message.messageId(), message.fileName(), exception.getMessage(), exception);
             throw exception;

@@ -16,6 +16,8 @@ import ru.rvip.contract.dto.stored.StoredFileInfo;
 import ru.rvip.contract.dto.stored.StoredReportResponse;
 import ru.rvip.contract.exception.AsyncTimeoutException;
 import ru.rvip.contract.exception.StoredReportNotFoundException;
+import ru.rvip.contract.metrics.ContractMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
@@ -50,11 +52,13 @@ class StoredReportServiceTest {
             thread.setName("report-async-test");
             return thread;
         });
+        ContractMetrics contractMetrics = new ContractMetrics(new SimpleMeterRegistry(), null);
         service = new StoredReportService(
                 fileStorageClient,
                 new StoredCsvParser(),
                 contractService,
                 executor,
+                contractMetrics,
                 1
         );
     }

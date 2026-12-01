@@ -3,7 +3,8 @@ package ru.rvip.report.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ru.rvip.common.messaging.ReportFileMessage;
@@ -18,6 +19,7 @@ import ru.rvip.report.dto.ReportStatus;
 import ru.rvip.report.dto.ReportSummaryResponse;
 import ru.rvip.report.mapper.ReportMapper;
 import ru.rvip.report.messaging.ReportFilePublisher;
+import ru.rvip.report.metrics.ReportMetrics;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -43,8 +45,15 @@ class ReportServiceTest {
     @Mock
     private ReportFilePublisher reportFilePublisher;
 
-    @InjectMocks
+    private ReportMetrics reportMetrics;
     private ReportService reportService;
+
+    @BeforeEach
+    void setUp() {
+        reportMetrics = new ReportMetrics(new SimpleMeterRegistry());
+        reportService = new ReportService(
+                contractsClient, reportMapper, csvReportBuilder, reportFilePublisher, reportMetrics);
+    }
 
     @Test
     void findContractsMapsPageFromContractService() {

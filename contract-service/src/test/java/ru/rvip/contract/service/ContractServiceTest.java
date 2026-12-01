@@ -14,6 +14,7 @@ import ru.rvip.common.entity.ContractStatus;
 import ru.rvip.contract.exception.ConflictException;
 import ru.rvip.contract.exception.ResourceNotFoundException;
 import ru.rvip.contract.mapper.ContractMapper;
+import ru.rvip.contract.metrics.ContractMetrics;
 import ru.rvip.contract.repository.ContractRepository;
 
 import java.time.LocalDate;
@@ -33,11 +34,14 @@ class ContractServiceTest {
     @Mock
     private ContractRepository contractRepository;
 
+    @Mock
+    private ContractMetrics contractMetrics;
+
     private ContractService contractService;
 
     @BeforeEach
     void setUp() {
-        contractService = new ContractService(contractRepository, new ContractMapper());
+        contractService = new ContractService(contractRepository, new ContractMapper(), contractMetrics);
     }
 
     @Test

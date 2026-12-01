@@ -5,7 +5,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
@@ -17,7 +16,6 @@ import ru.rvip.contract.exception.StorageUnavailableException;
 import ru.rvip.contract.exception.StoredReportNotFoundException;
 
 import java.net.URI;
-import java.time.Duration;
 import java.util.List;
 
 @Slf4j
@@ -27,11 +25,8 @@ public class FileStorageClient {
     private final RestTemplate restTemplate;
     private final String baseUrl;
 
-    public FileStorageClient(FileServiceProperties properties) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(3));
-        requestFactory.setReadTimeout(Duration.ofSeconds(10));
-        this.restTemplate = new RestTemplate(requestFactory);
+    public FileStorageClient(RestTemplate fileRestTemplate, FileServiceProperties properties) {
+        this.restTemplate = fileRestTemplate;
         this.baseUrl = trimSlash(properties.url());
     }
 

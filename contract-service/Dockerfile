@@ -3,6 +3,8 @@ WORKDIR /workspace
 COPY gradle gradle
 COPY gradlew settings.gradle build.gradle gradle.properties ./
 COPY common common
+COPY observability observability
+COPY parallel-sort parallel-sort
 COPY contract-service contract-service
 COPY report-service report-service
 COPY file-service file-service
@@ -16,5 +18,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/contract-service/build/libs/contract-service.jar /app/app.jar
+ENV JAVA_TOOL_OPTIONS=-Xmx1g
 EXPOSE 8081
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
